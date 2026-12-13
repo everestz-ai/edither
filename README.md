@@ -13,6 +13,14 @@ in linear RGB space. It supports:
 - Serpentine error diffusion and adjustable diffusion strength
 - Alpha preservation
 
+## Preview
+
+The same source photograph dithered to a black-and-white palette:
+
+| Floyd–Steinberg                                            | Atkinson                                            | Bayer 8×8                                       |
+| :--------------------------------------------------------- | :-------------------------------------------------- | :---------------------------------------------- |
+| ![Floyd–Steinberg](test/output/ev_floyd_steinberg.png)     | ![Atkinson](test/output/ev_atkinson.png)            | ![Bayer 8×8](test/output/ev_bayer8.png)         |
+
 ## Installation
 
 ```yaml
