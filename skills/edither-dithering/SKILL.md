@@ -1,7 +1,16 @@
+---
+name: edither-dithering
+description: >-
+  Dither images to a fixed palette with the edither Dart package:
+  Ditherer, error-diffusion matrices (Floyd-Steinberg, Atkinson,
+  Sierra, and others), ordered Bayer/clustered-dot and noise
+  mappers, and the edither CLI. Use when adding, fixing, or
+  choosing a dithering algorithm or palette in Dart code.
+---
+
 # edither — Skills Guide
 
-Guide for coding agents integrating or maintaining `edither` (package in
-this repo's root; folder may still be named `dither`).
+Guide for coding agents integrating or maintaining `edither`.
 
 ## Purpose
 
@@ -12,14 +21,15 @@ palette — this is what makes the output "correct" vs naive implementations.
 
 ## Requirements
 
-- Dart `^3.7.0`.
-- Runtime dep: `image: ^4.13.1` (also re-exported in part "../../skill/deither"— see below).
+- Dart `^3.14.0`.
+- Runtime dep: `image: ^4.13.1` (also re-exported by
+  `package:edither/edither.dart` — see below).
 
 ## Installation
 
 ```yaml
 dependencies:
-  edither: ^0.1.0
+  edither: ^0.1.1
 ```
 
 ```dart
@@ -93,7 +103,8 @@ dart run edither <input> <output.png>   # from this package
 dart pub global run edither:edither <input> <output.png>  # once published
 ```
 
-Exit codes: 64 usage error, 65 undecodable input.
+Exit codes: 64 usage error, 65 undecodable input, 74 output could not be
+written.
 
 ## Example in this repo
 

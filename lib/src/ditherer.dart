@@ -7,7 +7,7 @@ import 'package:edither/src/pixel_mappers.dart';
 import 'package:image/image.dart' as img;
 
 class _SourcePixels {
-  _SourcePixels({
+  new({
     required this.srgb,
     required this.linear,
     required this.alpha,
@@ -18,6 +18,63 @@ class _SourcePixels {
   final Uint16List alpha;
 }
 
+/// Flat writable view over an output image's pixel buffer.
+///
+/// [bytes8] and [bytes16] are the live backing lists of an
+/// [img.ImageDataUint8] / [img.ImageDataUint16] image (exactly one is
+/// non-null on the fast path). When both are null, writes fall back to
+/// [img.Image.setPixelRgba].
+class _OutputSink {
+  new(this.image, this.bytes8, this.bytes16);
+
+  final img.Image image;
+  final Uint8List? bytes8;
+  final Uint16List? bytes16;
+
+  void write(
+    int index,
+    int x,
+    int y,
+    ({int r, int g, int b}) color,
+    int alpha,
+  ) {
+    final offset = index * 4;
+    final bytes16 = this.bytes16;
+    if (bytes16 != null) {
+      bytes16[offset] = color.r;
+      bytes16[offset + 1] = color.g;
+      bytes16[offset + 2] = color.b;
+      bytes16[offset + 3] = alpha;
+      return;
+    }
+    final bytes8 = this.bytes8;
+    if (bytes8 != null) {
+      bytes8[offset] = (color.r / 257).round();
+      bytes8[offset + 1] = (color.g / 257).round();
+      bytes8[offset + 2] = (color.b / 257).round();
+      bytes8[offset + 3] = (alpha / 257).round();
+      return;
+    }
+    if (image.format == img.Format.uint16) {
+      image.setPixelRgba(x, y, color.r, color.g, color.b, alpha);
+      return;
+    }
+    image.setPixelRgba(
+      x,
+      y,
+      (color.r / 257).round(),
+      (color.g / 257).round(),
+      (color.b / 257).round(),
+      (alpha / 257).round(),
+    );
+  }
+}
+
+/// Packs 16-bit sRGB channels into the 8-bit key used for palette lookups,
+/// matching the rounding done when writing 8-bit output.
+int _packedSrgb8(int r, int g, int b) =>
+    ((r / 257).round() << 16) | ((g / 257).round() << 8) | (b / 257).round();
+
 /// Dithers images using a fixed color palette.
 ///
 /// Exactly one of [matrix] or [mapper] must be set before calling [dither].
@@ -26,7 +83,7 @@ class Ditherer {
   /// Creates a ditherer using a copy of [palette].
   ///
   /// The palette must not be empty. Palette colors should be opaque.
-  Ditherer(List<img.Color> palette) : _palette = _copyPalette(palette) {
+  new(List<img.Color> palette) : _palette = _copyPalette(palette) {
     if (palette.isEmpty) {
       throw ArgumentError('The palette must not be empty.');
     }
@@ -66,18 +123,82 @@ class Ditherer {
   ///
   /// The source image is not modified. Alpha values are preserved; RGB values
   /// in fully transparent pixels are not dithered.
-  img.Image dither(img.Image source) {
+  img.Image dither(img.Image source) =>
+      _run(source, recordIndices: false).image;
+
+  /// Runs the dither, optionally recording the palette index of every
+  /// pixel (in row-major order) for [ditherPaletted].
+  ///
+  /// When indices are recorded, the packed-palette map maps a packed
+  /// 8-bit sRGB color to its palette index; it is only consulted for fully
+  /// transparent pixels, whose written RGB differs between the mapper
+  /// path (source color) and the matrix path (black). Recorded indices are
+  /// canonicalized through that map, so when a palette contains duplicate
+  /// colors the last duplicate wins — exactly as the previous RGBA
+  /// round-trip through a string-keyed map behaved.
+  ({img.Image image, Uint8List? indices}) _run(
+    img.Image source, {
+    required bool recordIndices,
+  }) {
     _validate();
     final sourcePixels = _readSource(source);
     final output = _createOutput(source);
+    final sink = _sinkFor(output);
+    final indices = recordIndices
+        ? Uint8List(source.width * source.height)
+        : null;
+    final packedPalette = indices == null ? null : _packedPaletteIndices();
+    final canonicalIndices = packedPalette == null
+        ? null
+        : [
+            for (final color in _srgbPalette)
+              packedPalette[_packedSrgb8(color.r, color.g, color.b)]!,
+          ];
 
     final pixelMapper = mapper;
     if (pixelMapper != null) {
-      _ditherWithMapper(sourcePixels, output, pixelMapper);
+      _ditherWithMapper(
+        sourcePixels,
+        sink,
+        pixelMapper,
+        indices: indices,
+        packedPalette: packedPalette,
+        canonicalIndices: canonicalIndices,
+      );
     } else {
-      _ditherWithMatrix(sourcePixels, output, matrix!);
+      _ditherWithMatrix(
+        sourcePixels,
+        sink,
+        matrix!,
+        indices: indices,
+        packedPalette: packedPalette,
+        canonicalIndices: canonicalIndices,
+      );
     }
-    return output;
+    return (image: output, indices: indices);
+  }
+
+  static _OutputSink _sinkFor(img.Image output) {
+    final data = output.data;
+    if (data is img.ImageDataUint8) {
+      return _OutputSink(output, data.data, null);
+    }
+    if (data is img.ImageDataUint16) {
+      return _OutputSink(output, null, data.data);
+    }
+    return _OutputSink(output, null, null);
+  }
+
+  /// Maps each palette color, packed as 8-bit sRGB, to its palette index.
+  /// Later duplicates overwrite earlier ones, as in the previous
+  /// string-keyed lookup.
+  Map<int, int> _packedPaletteIndices() {
+    final map = <int, int>{};
+    for (var i = 0; i < _srgbPalette.length; i++) {
+      final color = _srgbPalette[i];
+      map[_packedSrgb8(color.r, color.g, color.b)] = i;
+    }
+    return map;
   }
 
   /// Dithers a copy of [source].
@@ -94,19 +215,17 @@ class Ditherer {
       throw StateError('A paletted image supports at most 256 colors.');
     }
 
-    final rgba = dither(source);
+    final indices = _run(source, recordIndices: true).indices!;
     final palette = img.PaletteUint8(_palette.length, 3);
-    final indices = <String, int>{};
-
-    String key(int r, int g, int b) => '$r,$g,$b';
 
     for (var i = 0; i < _srgbPalette.length; i++) {
       final color = _srgbPalette[i];
-      final r = (color.r / 257).round();
-      final g = (color.g / 257).round();
-      final b = (color.b / 257).round();
-      palette.setRgb(i, r, g, b);
-      indices[key(r, g, b)] = i;
+      palette.setRgb(
+        i,
+        (color.r / 257).round(),
+        (color.g / 257).round(),
+        (color.b / 257).round(),
+      );
     }
 
     final output = img.Image(
@@ -114,15 +233,15 @@ class Ditherer {
       height: source.height,
       palette: palette,
     );
-    final use16Bit = rgba.format == img.Format.uint16;
-
-    for (var y = 0; y < output.height; y++) {
-      for (var x = 0; x < output.width; x++) {
-        final pixel = rgba.getPixel(x, y);
-        final r = use16Bit ? (pixel.r / 257).round() : pixel.r.toInt();
-        final g = use16Bit ? (pixel.g / 257).round() : pixel.g.toInt();
-        final b = use16Bit ? (pixel.b / 257).round() : pixel.b.toInt();
-        output.setPixelIndex(x, y, indices[key(r, g, b)] ?? 0);
+    final outData = output.data;
+    if (outData is img.ImageDataUint8) {
+      // Paletted uint8 data is one index byte per pixel, row-major.
+      outData.data.setAll(0, indices);
+    } else {
+      for (var y = 0; y < output.height; y++) {
+        for (var x = 0; x < output.width; x++) {
+          output.setPixelIndex(x, y, indices[y * output.width + x]);
+        }
       }
     }
     return output;
@@ -132,6 +251,21 @@ class Ditherer {
     final width = source.width;
     final height = source.height;
     final pixelCount = width * height;
+
+    // Fast path: flat typed buffer for the common uint8/uint16 RGB/RGBA
+    // layouts. 1/2-channel, paletted, and other formats (float, int,
+    // sub-byte) keep the generic getPixel path below.
+    final numChannels = source.numChannels;
+    if (!source.hasPalette && (numChannels == 3 || numChannels == 4)) {
+      final data = source.data;
+      if (data is img.ImageDataUint8) {
+        return _readSourceUint8(data.data, numChannels, pixelCount);
+      }
+      if (data is img.ImageDataUint16) {
+        return _readSourceUint16(data.data, numChannels, pixelCount);
+      }
+    }
+
     final srgb = Uint16List(pixelCount * 3);
     final linear = Uint16List(pixelCount * 3);
     final alpha = Uint16List(pixelCount);
@@ -172,6 +306,68 @@ class Ditherer {
     return _SourcePixels(srgb: srgb, linear: linear, alpha: alpha);
   }
 
+  static _SourcePixels _readSourceUint8(
+    Uint8List raw,
+    int numChannels,
+    int pixelCount,
+  ) {
+    final srgb = Uint16List(pixelCount * 3);
+    final linear = Uint16List(pixelCount * 3);
+    final alpha = Uint16List(pixelCount);
+    final hasAlpha = numChannels == 4;
+
+    var srcOffset = 0;
+    var offset = 0;
+    for (var i = 0; i < pixelCount; i++) {
+      final r8 = raw[srcOffset];
+      final g8 = raw[srcOffset + 1];
+      final b8 = raw[srcOffset + 2];
+      srgb[offset] = r8 * 257;
+      srgb[offset + 1] = g8 * 257;
+      srgb[offset + 2] = b8 * 257;
+      linear[offset] = linearize255To65535(r8);
+      linear[offset + 1] = linearize255To65535(g8);
+      linear[offset + 2] = linearize255To65535(b8);
+      alpha[i] = hasAlpha ? raw[srcOffset + 3] * 257 : channel16Max;
+
+      srcOffset += numChannels;
+      offset += 3;
+    }
+
+    return _SourcePixels(srgb: srgb, linear: linear, alpha: alpha);
+  }
+
+  static _SourcePixels _readSourceUint16(
+    Uint16List raw,
+    int numChannels,
+    int pixelCount,
+  ) {
+    final srgb = Uint16List(pixelCount * 3);
+    final linear = Uint16List(pixelCount * 3);
+    final alpha = Uint16List(pixelCount);
+    final hasAlpha = numChannels == 4;
+
+    var srcOffset = 0;
+    var offset = 0;
+    for (var i = 0; i < pixelCount; i++) {
+      final r = raw[srcOffset];
+      final g = raw[srcOffset + 1];
+      final b = raw[srcOffset + 2];
+      srgb[offset] = r;
+      srgb[offset + 1] = g;
+      srgb[offset + 2] = b;
+      linear[offset] = linearize65535(r);
+      linear[offset + 1] = linearize65535(g);
+      linear[offset + 2] = linearize65535(b);
+      alpha[i] = hasAlpha ? raw[srcOffset + 3] : channel16Max;
+
+      srcOffset += numChannels;
+      offset += 3;
+    }
+
+    return _SourcePixels(srgb: srgb, linear: linear, alpha: alpha);
+  }
+
   img.Image _createOutput(img.Image source) {
     final use16Bit =
         source.format != img.Format.uint8 ||
@@ -181,27 +377,6 @@ class Ditherer {
       height: source.height,
       format: use16Bit ? img.Format.uint16 : img.Format.uint8,
       numChannels: 4,
-    );
-  }
-
-  void _writePixel(
-    img.Image output,
-    int x,
-    int y,
-    ({int r, int g, int b}) color,
-    int alpha,
-  ) {
-    if (output.format == img.Format.uint16) {
-      output.setPixelRgba(x, y, color.r, color.g, color.b, alpha);
-      return;
-    }
-    output.setPixelRgba(
-      x,
-      y,
-      (color.r / 257).round(),
-      (color.g / 257).round(),
-      (color.b / 257).round(),
-      (alpha / 257).round(),
     );
   }
 
@@ -234,11 +409,14 @@ class Ditherer {
 
   void _ditherWithMapper(
     _SourcePixels source,
-    img.Image output,
-    PixelMapper pixelMapper,
-  ) {
-    final width = output.width;
-    final height = output.height;
+    _OutputSink sink,
+    PixelMapper pixelMapper, {
+    Uint8List? indices,
+    Map<int, int>? packedPalette,
+    List<int>? canonicalIndices,
+  }) {
+    final width = sink.image.width;
+    final height = sink.image.height;
 
     for (var y = 0; y < height; y++) {
       for (var x = 0; x < width; x++) {
@@ -247,11 +425,13 @@ class Ditherer {
         final alpha = source.alpha[index];
 
         if (alpha == 0) {
-          _writePixel(output, x, y, (
-            r: source.srgb[offset],
-            g: source.srgb[offset + 1],
-            b: source.srgb[offset + 2],
-          ), 0);
+          final r = source.srgb[offset];
+          final g = source.srgb[offset + 1];
+          final b = source.srgb[offset + 2];
+          sink.write(index, x, y, (r: r, g: g, b: b), 0);
+          if (indices != null) {
+            indices[index] = packedPalette![_packedSrgb8(r, g, b)] ?? 0;
+          }
           continue;
         }
 
@@ -263,18 +443,24 @@ class Ditherer {
           source.linear[offset + 2],
         );
         final paletteIndex = _closestColor(mapped.r, mapped.g, mapped.b);
-        _writePixel(output, x, y, _srgbPalette[paletteIndex], alpha);
+        sink.write(index, x, y, _srgbPalette[paletteIndex], alpha);
+        if (indices != null) {
+          indices[index] = canonicalIndices![paletteIndex];
+        }
       }
     }
   }
 
   void _ditherWithMatrix(
     _SourcePixels source,
-    img.Image output,
-    ErrorDiffusionMatrix diffusionMatrix,
-  ) {
-    final width = output.width;
-    final height = output.height;
+    _OutputSink sink,
+    ErrorDiffusionMatrix diffusionMatrix, {
+    Uint8List? indices,
+    Map<int, int>? packedPalette,
+    List<int>? canonicalIndices,
+  }) {
+    final width = sink.image.width;
+    final height = sink.image.height;
     final linear = Uint16List.fromList(source.linear);
     final currentPixel = diffusionMatrix.currentPixel;
 
@@ -291,9 +477,17 @@ class Ditherer {
         final alpha = source.alpha[index];
 
         if (alpha == 0) {
-          _writePixel(output, pixelX, y, (r: 0, g: 0, b: 0), 0);
+          sink.write(index, pixelX, y, (r: 0, g: 0, b: 0), 0);
+          if (indices != null) {
+            // Transparent pixels were written as black; the paletted
+            // image records black's palette index (or 0 when absent).
+            indices[index] = packedPalette![0] ?? 0;
+          }
         } else {
-          _writePixel(output, pixelX, y, _srgbPalette[paletteIndex], alpha);
+          sink.write(index, pixelX, y, _srgbPalette[paletteIndex], alpha);
+          if (indices != null) {
+            indices[index] = canonicalIndices![paletteIndex];
+          }
         }
 
         final newColor = _linearPalette[paletteIndex];

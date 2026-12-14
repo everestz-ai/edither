@@ -50,17 +50,15 @@ void main() {
   check('edm_atkinson.png', (d) => d.matrix = edither.atkinson);
   check(
     'edm_simple2d_serpentine.png',
-    (d) =>
-        d
-          ..matrix = edither.simple2d
-          ..serpentine = true,
+    (d) => d
+      ..matrix = edither.simple2d
+      ..serpentine = true,
   );
   check(
     'edm_floyd-steinberg_serpentine.png',
-    (d) =>
-        d
-          ..matrix = edither.floydSteinberg
-          ..serpentine = true,
+    (d) => d
+      ..matrix = edither.floydSteinberg
+      ..serpentine = true,
   );
   check(
     'edm_floyd-steinberg_strength_02.png',
@@ -80,11 +78,10 @@ void main() {
   );
   check(
     'ClusteredDotDiagonal8x8.png',
-    (d) =>
-        d.mapper = edither.pixelMapperFromMatrix(
-          edither.clusteredDotDiagonal8x8,
-          1,
-        ),
+    (d) => d.mapper = edither.pixelMapperFromMatrix(
+      edither.clusteredDotDiagonal8x8,
+      1,
+    ),
   );
   check(
     'Vertical5x3.png',
@@ -96,27 +93,24 @@ void main() {
   );
   check(
     'ClusteredDotDiagonal6x6.png',
-    (d) =>
-        d.mapper = edither.pixelMapperFromMatrix(
-          edither.clusteredDotDiagonal6x6,
-          1,
-        ),
+    (d) => d.mapper = edither.pixelMapperFromMatrix(
+      edither.clusteredDotDiagonal6x6,
+      1,
+    ),
   );
   check(
     'ClusteredDotDiagonal8x8_2.png',
-    (d) =>
-        d.mapper = edither.pixelMapperFromMatrix(
-          edither.clusteredDotDiagonal8x82,
-          1,
-        ),
+    (d) => d.mapper = edither.pixelMapperFromMatrix(
+      edither.clusteredDotDiagonal8x82,
+      1,
+    ),
   );
   check(
     'ClusteredDotDiagonal16x16_gradient.png',
-    (d) =>
-        d.mapper = edither.pixelMapperFromMatrix(
-          edither.clusteredDotDiagonal16x16,
-          1,
-        ),
+    (d) => d.mapper = edither.pixelMapperFromMatrix(
+      edither.clusteredDotDiagonal16x16,
+      1,
+    ),
   );
   check(
     'ClusteredDot6x6.png',
@@ -124,27 +118,24 @@ void main() {
   );
   check(
     'ClusteredDotSpiral5x5.png',
-    (d) =>
-        d.mapper = edither.pixelMapperFromMatrix(
-          edither.clusteredDotSpiral5x5,
-          1,
-        ),
+    (d) => d.mapper = edither.pixelMapperFromMatrix(
+      edither.clusteredDotSpiral5x5,
+      1,
+    ),
   );
   check(
     'ClusteredDotHorizontalLine.png',
-    (d) =>
-        d.mapper = edither.pixelMapperFromMatrix(
-          edither.clusteredDotHorizontalLine,
-          1,
-        ),
+    (d) => d.mapper = edither.pixelMapperFromMatrix(
+      edither.clusteredDotHorizontalLine,
+      1,
+    ),
   );
   check(
     'ClusteredDotVerticalLine.png',
-    (d) =>
-        d.mapper = edither.pixelMapperFromMatrix(
-          edither.clusteredDotVerticalLine,
-          1,
-        ),
+    (d) => d.mapper = edither.pixelMapperFromMatrix(
+      edither.clusteredDotVerticalLine,
+      1,
+    ),
   );
   check(
     'ClusteredDot8x8.png',
@@ -162,11 +153,10 @@ void main() {
   );
   check(
     'ClusteredDotDiagonal8x8_3.png',
-    (d) =>
-        d.mapper = edither.pixelMapperFromMatrix(
-          edither.clusteredDotDiagonal8x83,
-          1,
-        ),
+    (d) => d.mapper = edither.pixelMapperFromMatrix(
+      edither.clusteredDotDiagonal8x83,
+      1,
+    ),
   );
 
   void checkRgba(

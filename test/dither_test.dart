@@ -13,6 +13,30 @@ void main() {
       expect(edither.linearize65535(65535), 65535);
     });
 
+    test('linearization tables match the pow formula', () {
+      for (var i = 0; i < 256; i++) {
+        expect(
+          edither.linearize255To65535(i),
+          edither.roundToEven(edither.linearize(i / 255.0) * 65535),
+        );
+      }
+      for (final value in [0, 1, 255, 256, 1000, 4095, 32768, 65534, 65535]) {
+        expect(
+          edither.linearize65535(value),
+          edither.roundToEven(edither.linearize(value / 65535) * 65535),
+        );
+      }
+      // Out-of-range inputs keep the original formula behavior.
+      expect(
+        edither.linearize255To65535(300),
+        edither.roundToEven(edither.linearize(300 / 255.0) * 65535),
+      );
+      expect(
+        edither.linearize65535(70000),
+        edither.roundToEven(edither.linearize(70000 / 65535) * 65535),
+      );
+    });
+
     test('rounds halfway cases to even', () {
       expect(edither.roundToEven(0.5), 0);
       expect(edither.roundToEven(1.5), 2);
@@ -126,10 +150,9 @@ void main() {
     });
 
     test('maps pixels to the closest palette color', () {
-      final source =
-          img.Image(width: 2, height: 1)
-            ..setPixelRgb(0, 0, 255, 0, 0)
-            ..setPixelRgb(1, 0, 0, 255, 0);
+      final source = img.Image(width: 2, height: 1)
+        ..setPixelRgb(0, 0, 255, 0, 0)
+        ..setPixelRgb(1, 0, 0, 255, 0);
       final ditherer = edither.Ditherer([
         edither.ColorRgb8(255, 0, 0),
         edither.ColorRgb8(0, 255, 0),
@@ -144,10 +167,9 @@ void main() {
     });
 
     test('preserves alpha with ordered dithering', () {
-      final source =
-          img.Image(width: 2, height: 1, numChannels: 4)
-            ..setPixelRgba(0, 0, 255, 0, 0, 128)
-            ..setPixelRgba(1, 0, 0, 255, 0, 0);
+      final source = img.Image(width: 2, height: 1, numChannels: 4)
+        ..setPixelRgba(0, 0, 255, 0, 0, 128)
+        ..setPixelRgba(1, 0, 0, 255, 0, 0);
       final ditherer = edither.Ditherer([
         edither.ColorRgb8(255, 0, 0),
         edither.ColorRgb8(0, 255, 0),
@@ -161,10 +183,9 @@ void main() {
     });
 
     test('preserves alpha with error diffusion', () {
-      final source =
-          img.Image(width: 2, height: 1, numChannels: 4)
-            ..setPixelRgba(0, 0, 255, 0, 0, 128)
-            ..setPixelRgba(1, 0, 0, 255, 0, 0);
+      final source = img.Image(width: 2, height: 1, numChannels: 4)
+        ..setPixelRgba(0, 0, 255, 0, 0, 128)
+        ..setPixelRgba(1, 0, 0, 255, 0, 0);
       final ditherer = edither.Ditherer([
         edither.ColorRgb8(255, 0, 0),
         edither.ColorRgb8(0, 255, 0),
@@ -213,10 +234,9 @@ void main() {
     });
 
     test('creates paletted output', () {
-      final source =
-          img.Image(width: 2, height: 1)
-            ..setPixelRgb(0, 0, 255, 0, 0)
-            ..setPixelRgb(1, 0, 0, 255, 0);
+      final source = img.Image(width: 2, height: 1)
+        ..setPixelRgb(0, 0, 255, 0, 0)
+        ..setPixelRgb(1, 0, 0, 255, 0);
       final ditherer = edither.Ditherer([
         edither.ColorRgb8(255, 0, 0),
         edither.ColorRgb8(0, 255, 0),
@@ -229,6 +249,94 @@ void main() {
       expect(result.getPixel(0, 0).g, 0);
       expect(result.getPixel(1, 0).r, 0);
       expect(result.getPixel(1, 0).g, 255);
+    });
+
+    test('paletted transparent pixels use black with error diffusion', () {
+      final source = img.Image(width: 2, height: 1, numChannels: 4)
+        ..setPixelRgba(0, 0, 255, 0, 0, 255)
+        ..setPixelRgba(1, 0, 0, 255, 0, 0);
+      final ditherer = edither.Ditherer([
+        edither.ColorRgb8(255, 0, 0),
+        edither.ColorRgb8(0, 255, 0),
+        edither.ColorRgb8(0, 0, 0),
+      ])..matrix = edither.floydSteinberg;
+
+      final result = ditherer.ditherPaletted(source);
+
+      // The transparent pixel is written as black in RGBA output, so its
+      // palette index is black's index (2), not its closest color (green).
+      expect(result.getPixel(0, 0).r, 255);
+      expect(result.getPixel(1, 0).r, 0);
+      expect(result.getPixel(1, 0).g, 0);
+      expect(result.getPixel(1, 0).b, 0);
+    });
+
+    test('paletted transparent pixels keep source color with a mapper', () {
+      final source = img.Image(width: 2, height: 1, numChannels: 4)
+        ..setPixelRgba(0, 0, 255, 0, 0, 255)
+        ..setPixelRgba(1, 0, 0, 255, 0, 0);
+      final ditherer = edither.Ditherer([
+        edither.ColorRgb8(255, 0, 0),
+        edither.ColorRgb8(0, 255, 0),
+        edither.ColorRgb8(0, 0, 0),
+      ])..mapper = ((x, y, r, g, b) => (r: r, g: g, b: b));
+
+      final result = ditherer.ditherPaletted(source);
+
+      // The transparent pixel keeps its source green in RGBA output, so
+      // its palette index is green's index (1).
+      expect(result.getPixel(0, 0).r, 255);
+      expect(result.getPixel(1, 0).r, 0);
+      expect(result.getPixel(1, 0).g, 255);
+    });
+
+    test('paletted output canonicalizes duplicate palette colors', () {
+      final source = img.Image(width: 1, height: 1)
+        ..setPixelRgb(0, 0, 255, 0, 0);
+      final ditherer = edither.Ditherer([
+        edither.ColorRgb8(255, 0, 0),
+        edither.ColorRgb8(0, 255, 0),
+        edither.ColorRgb8(255, 0, 0),
+      ])..mapper = ((x, y, r, g, b) => (r: r, g: g, b: b));
+
+      final result = ditherer.ditherPaletted(source);
+
+      // Duplicate reds: the last duplicate wins, matching the previous
+      // string-keyed RGBA round-trip.
+      expect(result.getPixelIndex(0, 0), 2);
+    });
+
+    test('supports 1-channel grayscale sources via the generic path', () {
+      final source = img.Image(width: 2, height: 1, numChannels: 1)
+        ..setPixelRgb(0, 0, 0, 0, 0)
+        ..setPixelRgb(1, 0, 255, 0, 0);
+      final ditherer = edither.Ditherer([
+        edither.ColorRgb8(0, 0, 0),
+        edither.ColorRgb8(255, 255, 255),
+      ])..mapper = ((x, y, r, g, b) => (r: r, g: g, b: b));
+
+      final result = ditherer.dither(source);
+
+      expect(result.getPixel(0, 0).r, 0);
+      expect(result.getPixel(1, 0).r, 255);
+      expect(result.getPixel(1, 0).g, 255);
+      expect(result.getPixel(1, 0).b, 255);
+      expect(result.getPixel(1, 0).a, 255);
+    });
+
+    test('supports 2-channel grayscale+alpha sources', () {
+      final source = img.Image(width: 1, height: 1, numChannels: 2)
+        ..setPixelRgba(0, 0, 255, 0, 0, 128);
+      final ditherer = edither.Ditherer([
+        edither.ColorRgb8(0, 0, 0),
+        edither.ColorRgb8(255, 255, 255),
+      ])..mapper = ((x, y, r, g, b) => (r: r, g: g, b: b));
+
+      final result = ditherer.dither(source);
+
+      expect(result.getPixel(0, 0).r, 255);
+      expect(result.getPixel(0, 0).g, 255);
+      expect(result.getPixel(0, 0).a, 128);
     });
   });
 

@@ -25,10 +25,10 @@ The same source photograph dithered to a black-and-white palette:
 
 ```yaml
 dependencies:
-  edither: ^0.1.0
+  edither: ^0.1.1
 ```
 
-Requires Dart `^3.7.0`.
+Requires Dart `^3.14.0`.
 
 ## Usage
 
@@ -61,6 +61,29 @@ Cache and reuse mappers returned by `bayer`, `pixelMapperFromMatrix`,
 `dither` always returns a new image and leaves the source unchanged.
 `ditherCopy` is provided as an equivalent API for parity with the Go library.
 Use `ditherPaletted` when an image backed by the ditherer's palette is needed.
+
+## Command line
+
+The package ships an `edither` executable that dithers an image to
+black-and-white with Floyd–Steinberg (serpentine) and writes a PNG:
+
+```bash
+dart pub global run edither:edither <input> <output.png>
+```
+
+Exit codes: 64 usage error, 65 undecodable input, 74 output could not be
+written.
+
+## Benchmarks
+
+`bench/benchmark.dart` times Floyd–Steinberg, Atkinson, and Bayer 8×8 at
+palette sizes 2, 16, and 256 on `test/ev.jpg`, and can record/check output
+checksums to verify pixel-identical results after changes:
+
+```bash
+dart run bench/benchmark.dart --write-baseline bench/baseline.txt
+dart run bench/benchmark.dart --check-baseline bench/baseline.txt
+```
 
 ## Example
 

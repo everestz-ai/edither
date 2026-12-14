@@ -2,8 +2,11 @@ name: edither
 description: >-
   Fast, correct image dithering for Dart: error diffusion, ordered
   Bayer/clustered-dot, and noise dithering to a fixed palette in linear RGB.
-version: 0.1.0
+version: 0.1.1
 repository: https://github.com/everestz-ai/edither
+
+executables:
+  edither:
 
 topics:
   - image
@@ -11,7 +14,7 @@ topics:
   - pixel-art
 
 environment:
-  sdk: ^3.7.0
+  sdk: ^3.14.0
 
 dependencies:
   image: ^4.13.1

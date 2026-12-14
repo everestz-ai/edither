@@ -1,0 +1,12 @@
+pal16/atkinson=1001x683 ch=4 fmt=uint8 bytes=2734732 fnv=f7310b7ce698c4fe
+pal16/bayer8=1001x683 ch=4 fmt=uint8 bytes=2734732 fnv=45f805601431e128
+pal16/floyd-steinberg=1001x683 ch=4 fmt=uint8 bytes=2734732 fnv=9cbbb02eb439a0eb
+pal16/floyd-steinberg-paletted=1001x683 ch=3 fmt=uint8 bytes=683683 fnv=4c37d417519f2bcc
+pal2/atkinson=1001x683 ch=4 fmt=uint8 bytes=2734732 fnv=d4e5672f4f94b7d8
+pal2/bayer8=1001x683 ch=4 fmt=uint8 bytes=2734732 fnv=cb9e3c4edfd3a2a1
+pal2/floyd-steinberg=1001x683 ch=4 fmt=uint8 bytes=2734732 fnv=417525b5ec772a78
+pal2/floyd-steinberg-paletted=1001x683 ch=3 fmt=uint8 bytes=683683 fnv=7ad148166c4b881b
+pal256/atkinson=1001x683 ch=4 fmt=uint8 bytes=2734732 fnv=f007a4be000e8838
+pal256/bayer8=1001x683 ch=4 fmt=uint8 bytes=2734732 fnv=05897701fb3c8e2c
+pal256/floyd-steinberg=1001x683 ch=4 fmt=uint8 bytes=2734732 fnv=bf449f41fe41f52f
+pal256/floyd-steinberg-paletted=1001x683 ch=3 fmt=uint8 bytes=683683 fnv=25929a915d368ddb

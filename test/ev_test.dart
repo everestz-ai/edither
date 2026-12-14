@@ -52,10 +52,9 @@ void main() {
     });
 
     test('B/W error diffusion only emits palette colors', () {
-      final ditherer =
-          edither.Ditherer([black, white])
-            ..matrix = edither.floydSteinberg
-            ..serpentine = true;
+      final ditherer = edither.Ditherer([black, white])
+        ..matrix = edither.floydSteinberg
+        ..serpentine = true;
       final result = ditherer.dither(photo);
 
       expect((result.width, result.height), (photo.width, photo.height));
@@ -78,10 +77,9 @@ void main() {
     });
 
     test('error diffusion is deterministic', () {
-      final ditherer =
-          edither.Ditherer([black, white])
-            ..matrix = edither.floydSteinberg
-            ..serpentine = true;
+      final ditherer = edither.Ditherer([black, white])
+        ..matrix = edither.floydSteinberg
+        ..serpentine = true;
       final first = _rgbTriples(ditherer.dither(photo));
       expect(first.length, photo.width * photo.height * 3);
       final second = _rgbTriples(ditherer.dither(photo));
@@ -90,8 +88,10 @@ void main() {
 
     test('leaves the source photo unchanged', () {
       final before = _rgbTriples(photo);
-      (edither.Ditherer([black, white])
-        ..matrix = edither.atkinson).dither(photo);
+      (edither.Ditherer([
+        black,
+        white,
+      ])..matrix = edither.atkinson).dither(photo);
       expect(_rgbTriples(photo), before);
     });
 
@@ -147,10 +147,9 @@ void main() {
 
     test('generates dithered PNGs in test/output', () {
       final ditherers = <String, edither.Ditherer>{
-        'ev_floyd_steinberg.png':
-            edither.Ditherer([black, white])
-              ..matrix = edither.floydSteinberg
-              ..serpentine = true,
+        'ev_floyd_steinberg.png': edither.Ditherer([black, white])
+          ..matrix = edither.floydSteinberg
+          ..serpentine = true,
         'ev_atkinson.png': edither.Ditherer([black, white])
           ..matrix = edither.atkinson,
         'ev_bayer8.png': edither.Ditherer([black, white])

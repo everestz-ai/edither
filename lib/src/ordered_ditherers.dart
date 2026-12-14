@@ -5,7 +5,7 @@
 class OrderedDitherMatrix {
   /// Creates an ordered dither matrix from threshold [matrix] values and
   /// their divisor [max].
-  const OrderedDitherMatrix({required this.matrix, required this.max});
+  const new({required this.matrix, required this.max});
 
   /// Threshold values, one list per matrix row.
   final List<List<int>> matrix;

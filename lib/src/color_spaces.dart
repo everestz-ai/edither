@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
@@ -26,16 +27,43 @@ int roundToEven(double value) {
   return lower.isEven ? lower : lower + 1;
 }
 
-/// Linearizes a 16-bit sRGB channel and returns a 16-bit linear channel.
-int linearize65535(int value) {
+int _linearize65535Raw(int value) {
   final normalized = value / channel16Max;
   return roundToEven(linearize(normalized) * channel16Max);
 }
 
-/// Linearizes an 8-bit sRGB channel and returns a 16-bit linear channel.
-int linearize255To65535(int value) {
+int _linearize255Raw(int value) {
   final normalized = value / 255.0;
   return roundToEven(linearize(normalized) * channel16Max);
+}
+
+/// Lookup table for [_linearize255Raw] over all 256 inputs. Built once,
+/// lazily, through the raw formula above so results are bit-identical to
+/// computing `pow` per call.
+final Uint16List _linearize255Lut = Uint16List.fromList([
+  for (var i = 0; i < 256; i++) _linearize255Raw(i),
+]);
+
+/// Lookup table for [_linearize65535Raw] over all 65536 inputs. Built once,
+/// lazily on first 16-bit use, through the raw formula above.
+final Uint16List _linearize65535Lut = Uint16List.fromList([
+  for (var i = 0; i <= channel16Max; i++) _linearize65535Raw(i),
+]);
+
+/// Linearizes a 16-bit sRGB channel and returns a 16-bit linear channel.
+int linearize65535(int value) {
+  if (value >= 0 && value <= channel16Max) {
+    return _linearize65535Lut[value];
+  }
+  return _linearize65535Raw(value);
+}
+
+/// Linearizes an 8-bit sRGB channel and returns a 16-bit linear channel.
+int linearize255To65535(int value) {
+  if (value >= 0 && value < 256) {
+    return _linearize255Lut[value];
+  }
+  return _linearize255Raw(value);
 }
 
 /// Converts an 8-bit channel to a 16-bit channel.
